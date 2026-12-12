@@ -88,7 +88,13 @@ export function ProviderSettings({ t, locale, onClose }: {
     keyField.value = "";
     if (id) void update("PATCH", `${endpoint}/${id}`, JSON.stringify({ apiKey }));
     else {
-      const label = (form.elements.namedItem("label") as HTMLInputElement).value;
+      const labelField = form.elements.namedItem("label") as HTMLInputElement;
+      const label = labelField.value;
+      if (apiKey && label.includes(apiKey)) {
+        labelField.value = "";
+        setError("INVALID_CREDENTIAL_INPUT");
+        return;
+      }
       void update("POST", endpoint, JSON.stringify({ provider: "openai", label, apiKey }));
     }
   }
