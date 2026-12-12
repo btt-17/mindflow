@@ -20,16 +20,18 @@ Target MIT for original application code. The implementation must generate the s
 
 ## Run the foundation
 
-Use Node.js 20.19 or later.
+Use Node.js 22.13 or later. Local storage uses [the built-in SQLite module (experimental in Node.js 22.13)](https://nodejs.org/download/release/v22.13.0/docs/api/sqlite.html).
 
 ```sh
 npm ci
 npm run dev
 ```
 
-Open http://127.0.0.1:3000. The interactive graph contains labeled demo data. Choose a topic in the sidebar or on the canvas to inspect its summary and navigate relationships. Use English or Vietnamese from the language menu. The foundation preview has no persistence or provider access yet.
+Open http://127.0.0.1:3000. The interactive graph contains labeled demo data. Choose a topic in the sidebar or on the canvas to inspect its summary and navigate relationships. Use English or Vietnamese from the language menu. The demo graph is read-only.
 
 `APP_MODE` defaults to `local`. The launcher binds to `127.0.0.1` and requires any explicit `APP_ORIGIN` to match `PORT`. Multi-user mode is rejected until authentication and its adapter are implemented.
+
+Startup initializes and migrates `mindflow.sqlite` in `MINDFLOW_DATA_DIR` (default `./data`). Use a private directory owned by the server user. On Unix, the launcher creates it with mode 0700 and the database with mode 0600. On Windows, restrict access using the directory ACL.
 
 Run `npm run lint`, `npm run typecheck`, `npm test`, and `npm run build`. For browser checks, run `npx playwright install chromium` and `npm run test:e2e`.
 

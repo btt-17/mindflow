@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import { z } from "zod";
 
 const modeSchema = z.enum(["local", "multiuser"]);
@@ -27,5 +28,10 @@ export function readConfig(env = process.env) {
     throw new Error("APP_ORIGIN must be an HTTP loopback origin matching PORT.");
   }
 
-  return { mode: mode.data, hostname: "127.0.0.1", port: port.data, origin: origin.origin };
+  const directory = z.string().refine((value) => value.trim().length > 0 && !value.includes("\0"))
+    .safeParse(env.MINDFLOW_DATA_DIR ?? "./data");
+  if (!directory.success) throw new Error("MINDFLOW_DATA_DIR must be a nonempty path.");
+
+  return { mode: mode.data, hostname: "127.0.0.1", port: port.data, origin: origin.origin,
+    dataDirectory: resolve(directory.data) };
 }

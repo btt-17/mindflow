@@ -9,6 +9,12 @@ if (!["dev", "start", "build"].includes(command) || process.argv.length !== 3) {
   process.exit(1);
 }
 
+const [major, minor] = process.versions.node.split(".").map(Number);
+if (major < 22 || (major === 22 && minor < 13)) {
+  console.error("Mindflow requires Node.js 22.13 or later.");
+  process.exit(1);
+}
+
 process.env.NEXT_TELEMETRY_DISABLED = "1";
 nextEnv.loadEnvConfig(process.cwd(), command === "dev");
 
@@ -16,6 +22,8 @@ let args = [command];
 if (command !== "build") {
   try {
     const config = readConfig();
+    const { openLocalDatabase } = await import("../src/server/local/database.mjs");
+    openLocalDatabase().close();
     args = [command, "--hostname", config.hostname, "--port", String(config.port)];
   } catch (error) {
     console.error(error.message);
