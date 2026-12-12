@@ -1,0 +1,2 @@
+# Stage 6 — Authenticated multi-user adapter
+Implement Supabase Auth SSR registration, confirmation, login, reset and logout; protected APIs, actual PostgreSQL migrations, RLS, same-project constraints, private credential schema and server-side vault. Reuse shared domain graph/context services with atomic PostgreSQL transactions. Fail closed on missing config; no local-owner bypass. Test A01–A04 and G01–G16 with both adapters where applicable, actual two-user DB policies, direct API isolation, and concurrent operations. Document multi-user setup and security. Do not deploy.

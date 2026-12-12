@@ -1,0 +1,36 @@
+# Mindflow
+**Think in graphs, not in chat threads.**
+An open-source AI workspace that automatically turns conversations into a living, editable knowledge graph. Bring your own API key. Own your data. No paywall.
+
+This repository includes the application foundation and the specifications for its open-source implementation.
+
+## Product modes
+- Local: single-user, no mandatory account, SQLite on the user's machine, local server handles encrypted keys and provider requests. Works for manual editing without internet; AI requires provider connectivity.
+- Multi-user: self-hosted or optional hosted instance, registration/login, PostgreSQL and Supabase Auth, per-user encrypted API credentials, isolated projects. No cloud sync in v1. Explicit export/import between modes.
+- Future managed cloud is optional; billing and paid features are out of scope.
+
+## Execute in Codex
+Copy contents into repository root. Read AGENTS.md, docs/01–09, and prompts/00-master.md. Run the master prompt or stages 01–08 sequentially, not both in parallel. Verify acceptance before publication. Use .env.example only as a template. Never commit real secrets. No public release or paid API calls without maintainer approval.
+
+## Documents
+01 Product; 02 Architecture; 03 Graph Agent; 04 Auth/Security; 05 Acceptance; 06 Open-source strategy; 07 Local-first and deployment modes; 08 Context integrity/impact analysis; 09 Public launch and community. Prompts 01–08 are implementation stages. English documentation and UI default, Vietnamese translations, Japanese-ready i18n.
+
+## License
+Target MIT for original application code. The implementation must generate the standard MIT LICENSE using a maintainer-confirmed copyright holder and year; do not invent ownership or relicense dependencies. Review employer/IP obligations before publication. Third-party components retain their respective licenses.
+
+## Run the foundation
+
+Use Node.js 20.19 or later.
+
+```sh
+npm ci
+npm run dev
+```
+
+Open http://127.0.0.1:3000. The interactive graph contains labeled demo data. Choose a topic in the sidebar or on the canvas to inspect its summary and navigate relationships. Use English or Vietnamese from the language menu. The foundation preview has no persistence or provider access yet.
+
+`APP_MODE` defaults to `local`. The launcher binds to `127.0.0.1` and requires any explicit `APP_ORIGIN` to match `PORT`. Multi-user mode is rejected until authentication and its adapter are implemented.
+
+Run `npm run lint`, `npm run typecheck`, `npm test`, and `npm run build`. For browser checks, run `npx playwright install chromium` and `npm run test:e2e`.
+
+Dependency setup follows the official [Next.js](https://nextjs.org/docs/app/getting-started/installation), [Tailwind CSS](https://tailwindcss.com/docs/installation/framework-guides/nextjs), [shadcn/ui](https://ui.shadcn.com/docs/installation/next), [React Flow](https://reactflow.dev/learn/concepts/building-a-flow), [ELK](https://github.com/kieler/elkjs), [Zustand](https://zustand.docs.pmnd.rs/getting-started/introduction), [Zod](https://zod.dev/), [Vitest](https://vitest.dev/guide/), and [Playwright](https://playwright.dev/docs/intro) guides. Exact direct versions and transitive resolutions are recorded in the npm lockfile.

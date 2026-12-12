@@ -1,0 +1,12 @@
+# Local-first and deployment modes
+## Local default
+Next.js Node runtime with SQLite (choose stable supported driver, verify packaging). Persist graph, threads, audit, turns, preferences and encrypted provider keys in an application data directory. Local server is the trusted boundary; no Supabase needed. Bind directly to 127.0.0.1; Docker container may bind internally to 0.0.0.0 only when host port is explicitly published on loopback. Validate host/origin, protect mutations with installation session and CSRF checks; no remote deployment in local mode. Generate persistent vault key on first run with restrictive permissions, or mount operator-supplied secret; warn if key lost. Document OS-specific permissions. No browser key persistence. Local graph operations are available offline after app installation; network needed for LLM requests. No claims of zero knowledge or protection against compromised OS.
+
+## Multi-user mode
+Explicit APP_MODE=multiuser, fail closed if auth/db/secret config missing. Supabase Auth and PostgreSQL with RLS, account signup/reset/confirmation. Each user saves own encrypted provider keys. Use separate data stores; never fall back to local owner in hosted mode. Provide compose instructions for local Supabase stack or documented external Supabase deployment. Hosted server requires TLS, rate limits and operator backup procedures. Vercel optional only for multi-user. No shared service provider key.
+
+## Domain and transfer
+Shared typed repository interfaces, operation validator and context engine; adapter-specific atomic transactions and migration scripts. Export versioned JSON with node/edge/thread/message/provenance/history identifiers, no keys or session tokens. Import validates schema and foreign references, remaps IDs transactionally, defaults to creating a new project and never overwrites without confirmation. Markdown export is human-readable, not a full backup. Backup SQLite using consistent snapshot, document key backup separately. No automatic sync, conflict-free replication or account linking across deployments in v1.
+
+## Developer experience
+Provide Dockerfile, compose.yaml for local default, persistent named volume with documented backup path, .env.example, health endpoint, migration-on-start with failure reporting, reproducible clean install and non-root runtime when feasible. Local defaults must not contain known production secrets. Document native install and multi-user setup separately. CI runs both adapters and image build. No production deployment without approval.

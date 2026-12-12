@@ -1,0 +1,2 @@
+# Stage 1 — Foundation
+Scaffold/adapt strict TypeScript Next.js, React Flow, ELK, Tailwind/shadcn, Zustand, Zod, Vitest and Playwright. Create original polished responsive UI and locale structure (English default, Vietnamese, Japanese-ready). Define shared domain types and storage interface; explicit APP_MODE local/multiuser with fail-closed validation. Establish local boot path, sample graph labeled demo, .gitignore, CI skeleton, error/loading/empty states. Run lint/typecheck/build. No billing, fake production success or credentials.
