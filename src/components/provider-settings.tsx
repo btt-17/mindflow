@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { CredentialMetadata } from "@/domain/credentials";
 import type { Dictionary, Locale } from "@/lib/i18n";
+import { localRequest } from "@/lib/local-api";
 import { Button } from "./ui/button";
 
 const endpoint = "/api/settings/providers";
@@ -15,19 +16,6 @@ const password = {
 interface SettingsResult {
   credentials?: CredentialMetadata[];
   credential?: CredentialMetadata;
-  error?: string;
-}
-
-async function settingsRequest(path: string, method: string, signal: AbortSignal, body?: string) {
-  const session = await fetch("/api/local/session", { method: "POST", cache: "no-store", signal });
-  if (!session.ok) return { ok: false, data: { error: "SESSION_FAILED" } as SettingsResult };
-  const { csrfToken } = await session.json() as { csrfToken: string };
-  const response = await fetch(path, {
-    method, body, signal, cache: "no-store",
-    headers: { "X-Mindflow-CSRF": csrfToken, ...(body && { "Content-Type": "application/json" }) },
-  });
-  const data = response.status === 204 ? {} : await response.json() as SettingsResult;
-  return { ok: response.ok, data };
 }
 
 export function ProviderSettings({ t, locale, onClose }: {
@@ -47,10 +35,10 @@ export function ProviderSettings({ t, locale, onClose }: {
     const controller = new AbortController();
     requests.current = controller;
     if (!dialog.current?.open) dialog.current?.showModal();
-    void settingsRequest(endpoint, "GET", controller.signal).then(({ ok, data }) => {
+    void localRequest<SettingsResult>(endpoint, "GET", controller.signal).then(({ ok, data, error: reason }) => {
       if (controller.signal.aborted) return;
       if (ok && data.credentials) setRows(data.credentials);
-      else setError(data.error ?? "FAILED");
+      else setError(reason ?? "FAILED");
     }).catch(() => { if (!controller.signal.aborted) setError("FAILED"); });
     return () => controller.abort();
   }, []);
@@ -61,7 +49,7 @@ export function ProviderSettings({ t, locale, onClose }: {
     setBusy(true);
     setError(null);
     try {
-      const { ok, data } = await settingsRequest(path, method, signal, body);
+      const { ok, data, error: reason } = await localRequest<SettingsResult>(path, method, signal, body);
       if (data.credential) {
         const item = data.credential;
         setRows((previous) => previous?.some(({ id }) => id === item.id)
@@ -72,7 +60,7 @@ export function ProviderSettings({ t, locale, onClose }: {
         setRows((previous) => previous?.filter(({ id }) => path !== `${endpoint}/${id}`) ?? []);
       }
       if (ok) setAction(null);
-      else setError(data.error ?? "FAILED");
+      else setError(reason ?? "FAILED");
     } catch {
       if (!signal.aborted) setError("FAILED");
     } finally {
