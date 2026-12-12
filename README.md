@@ -33,6 +33,8 @@ Open http://127.0.0.1:3000. The interactive graph contains labeled demo data. Ch
 
 Startup initializes and migrates `mindflow.sqlite` in `MINDFLOW_DATA_DIR` (default `./data`). Use a private directory owned by the server user. On Unix, the launcher creates it with mode 0700 and the database with mode 0600. On Windows, restrict access using the directory ACL.
 
+Local API sessions are bootstrapped by a same-origin POST to `/api/local/session`. The server sets an HttpOnly cookie and returns a CSRF token for the `X-Mindflow-CSRF` header on mutations. Sessions last eight hours or until the local server restarts.
+
 Run `npm run lint`, `npm run typecheck`, `npm test`, and `npm run build`. For browser checks, run `npx playwright install chromium` and `npm run test:e2e`.
 
 Dependency setup follows the official [Next.js](https://nextjs.org/docs/app/getting-started/installation), [Tailwind CSS](https://tailwindcss.com/docs/installation/framework-guides/nextjs), [shadcn/ui](https://ui.shadcn.com/docs/installation/next), [React Flow](https://reactflow.dev/learn/concepts/building-a-flow), [ELK](https://github.com/kieler/elkjs), [Zustand](https://zustand.docs.pmnd.rs/getting-started/introduction), [Zod](https://zod.dev/), [Vitest](https://vitest.dev/guide/), and [Playwright](https://playwright.dev/docs/intro) guides. Exact direct versions and transitive resolutions are recorded in the npm lockfile.
