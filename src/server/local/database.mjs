@@ -1,22 +1,14 @@
-import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync } from "node:fs";
+import { closeSync, constants, fstatSync, lstatSync, openSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { readConfig } from "../../lib/config.mjs";
 import { migrate } from "./migrations.mjs";
-
-/** @param {import("node:fs").Stats} stat */
-function hasPrivatePermissions(stat) {
-  return process.platform === "win32" || (stat.uid === process.getuid?.() && (stat.mode & 0o077) === 0);
-}
+import { hasPrivatePermissions, preparePrivateDirectory } from "./private-path.mjs";
 
 /** @param {Record<string, string | undefined>} env */
 export function openLocalDatabase(env = process.env) {
   const { dataDirectory } = readConfig(env);
-  mkdirSync(dataDirectory, { recursive: true, mode: 0o700 });
-  const directory = lstatSync(dataDirectory);
-  if (!directory.isDirectory() || !hasPrivatePermissions(directory)) {
-    throw new Error("MINDFLOW_DATA_DIR must be a private directory owned by the server user.");
-  }
+  preparePrivateDirectory(dataDirectory);
 
   const file = join(dataDirectory, "mindflow.sqlite");
   if (lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink()) {
