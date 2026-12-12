@@ -28,7 +28,7 @@ function TopicCard({ data, selected }: NodeProps<CanvasNode>) {
 const nodeTypes = { topic: TopicCard };
 
 function Canvas({ graph, dictionary, selectedId, select }: {
-  graph: GraphSnapshot;
+  graph: Pick<GraphSnapshot, "nodes" | "edges">;
   dictionary: Dictionary;
   selectedId: string | null;
   select: (id: string | null) => void;
