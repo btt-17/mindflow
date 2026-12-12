@@ -18,7 +18,7 @@ Copy contents into repository root. Read AGENTS.md, docs/01–09, and prompts/00
 ## License
 Target MIT for original application code. The implementation must generate the standard MIT LICENSE using a maintainer-confirmed copyright holder and year; do not invent ownership or relicense dependencies. Review employer/IP obligations before publication. Third-party components retain their respective licenses.
 
-## Run the foundation
+## Run locally
 
 Use Node.js 22.13 or later. Local storage uses [the built-in SQLite module (experimental in Node.js 22.13)](https://nodejs.org/download/release/v22.13.0/docs/api/sqlite.html).
 
@@ -27,7 +27,7 @@ npm ci
 npm run dev
 ```
 
-Open http://127.0.0.1:3000. The interactive graph contains labeled demo data. Choose a topic in the sidebar or on the canvas to inspect its summary and navigate relationships. Use English or Vietnamese from the language menu. The demo graph is read-only.
+Open http://127.0.0.1:3000. The interactive graph contains labeled demo data. Choose a topic in the sidebar or on the canvas to inspect its summary and navigate relationships. Use English or Vietnamese from the language menu. Create a project in the sidebar and reopen it after a reload. Projects and saved graphs use SQLite without a login or an API key. Graphs are read-only at this stage. Use Provider settings to manage encrypted OpenAI keys.
 
 `APP_MODE` defaults to `local`. The launcher binds to `127.0.0.1` and requires any explicit `APP_ORIGIN` to match `PORT`. Multi-user mode is rejected until authentication and its adapter are implemented.
 
