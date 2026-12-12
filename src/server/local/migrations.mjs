@@ -102,6 +102,26 @@ const migrations = [
 
     CREATE INDEX messages_by_thread ON messages(project_id, thread_id, created_at);
   `),
+  (database) => database.exec(`
+    CREATE TABLE provider_credentials (
+      id TEXT PRIMARY KEY,
+      owner_id TEXT NOT NULL REFERENCES installation(owner_id),
+      provider TEXT NOT NULL CHECK (provider IN ('openai')),
+      label TEXT NOT NULL CHECK (length(trim(label)) BETWEEN 1 AND 80),
+      masked_suffix TEXT NOT NULL CHECK (length(masked_suffix) = 4),
+      ciphertext BLOB NOT NULL CHECK (length(ciphertext) BETWEEN 8 AND 4096),
+      iv BLOB NOT NULL CHECK (length(iv) = 12),
+      auth_tag BLOB NOT NULL CHECK (length(auth_tag) = 16),
+      key_version TEXT NOT NULL,
+      generation INTEGER NOT NULL DEFAULT 1 CHECK (generation > 0),
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      last_test_at TEXT,
+      test_status TEXT NOT NULL DEFAULT 'untested' CHECK (test_status IN ('untested', 'passed', 'failed')),
+      CHECK ((test_status = 'untested') = (last_test_at IS NULL))
+    ) STRICT;
+
+    CREATE INDEX credentials_by_owner ON provider_credentials(owner_id, provider);
+  `),
 ];
 
 /** @param {import("node:sqlite").DatabaseSync} database */
