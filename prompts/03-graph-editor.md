@@ -1,0 +1,4 @@
+# Stage 3 — Graph engine and manual editor
+Implement the graph schema and transactional typed operation service from docs/02–03. Add revision checks, audit/inverse events, idempotency, hierarchy cycle checks and cross-project constraints. Build canvas with pan/zoom/fit/search/minimap, node inspector, add/edit/link/unlink/pin/move, merge/archive preview, undo/redo and reload persistence. Preserve pinned positions and user edits. Add unit and SQLite integration tests for graph operations, concurrent conflicts and invalid foreign IDs. No model integration until mutation pipeline passes.
+
+Implement and verify against the local SQLite adapter first, using shared domain services. Preserve adapter-neutral contracts for multi-user integration. No mandatory account or external database in local mode. Follow docs/07 and 08; add impact review and revision-aware provenance in stage 5.
