@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { readConfig } from "../src/lib/config.mjs";
 
@@ -5,6 +6,7 @@ describe("application configuration", () => {
   it("defaults to a local loopback listener", () => {
     expect(readConfig({})).toEqual({
       mode: "local", hostname: "127.0.0.1", port: 3000, origin: "http://127.0.0.1:3000",
+      dataDirectory: resolve("data"),
     });
   });
 
@@ -24,6 +26,11 @@ describe("application configuration", () => {
     "rejects a nonmatching local origin %j",
     (APP_ORIGIN) => expect(() => readConfig({ APP_ORIGIN })).toThrow("APP_ORIGIN"),
   );
+
+  it("resolves a custom data directory and rejects an empty one", () => {
+    expect(readConfig({ MINDFLOW_DATA_DIR: "./private" }).dataDirectory).toBe(resolve("private"));
+    expect(() => readConfig({ MINDFLOW_DATA_DIR: "" })).toThrow("MINDFLOW_DATA_DIR");
+  });
 
   it("rejects invalid port", () => {
     expect(() => readConfig({ PORT: "0" })).toThrow("PORT");
