@@ -9,18 +9,19 @@ const localGlobals = globalThis as typeof globalThis & { mindflowLocalSessionKey
 // Share the signing key across route modules within one local server process.
 const signingKey = localGlobals.mindflowLocalSessionKey ??= randomBytes(32);
 
-class LocalRequestError extends Error {
+export class LocalRequestError extends Error {
   constructor(readonly status: number, readonly code: string) {
     super(code);
   }
 }
 
+export function localJson(data: unknown, status = 200): Response {
+  return Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
+}
+
 export function localErrorResponse(error: unknown): Response {
-  if (!(error instanceof LocalRequestError)) throw error;
-  return Response.json({ error: error.code }, {
-    status: error.status,
-    headers: { "Cache-Control": "no-store" },
-  });
+  if (error instanceof LocalRequestError) return localJson({ error: error.code }, error.status);
+  return localJson({ error: "LOCAL_INTERNAL_ERROR" }, 500);
 }
 
 function trustedOrigin(request: Request): string {
