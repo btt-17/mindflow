@@ -56,6 +56,52 @@ const migrations = [
     `);
     database.prepare("INSERT INTO installation (slot, owner_id) VALUES (1, ?)").run(randomUUID());
   },
+  (database) => database.exec(`
+    CREATE TABLE threads (
+      project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      id TEXT NOT NULL,
+      scope_node_id TEXT,
+      title TEXT NOT NULL CHECK (length(trim(title)) BETWEEN 1 AND 160),
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (project_id, id),
+      FOREIGN KEY (project_id, scope_node_id) REFERENCES nodes(project_id, id)
+    ) STRICT;
+
+    CREATE TABLE turns (
+      project_id TEXT NOT NULL,
+      id TEXT NOT NULL,
+      thread_id TEXT NOT NULL,
+      request_id TEXT NOT NULL,
+      status TEXT NOT NULL CHECK (status IN ('streaming', 'completed', 'interrupted', 'failed')),
+      base_revision INTEGER NOT NULL CHECK (base_revision >= 0),
+      context_manifest TEXT CHECK (context_manifest IS NULL OR json_valid(context_manifest)),
+      error_code TEXT,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (project_id, id),
+      UNIQUE (project_id, request_id),
+      UNIQUE (project_id, thread_id, request_id),
+      FOREIGN KEY (project_id, thread_id) REFERENCES threads(project_id, id) ON DELETE CASCADE
+    ) STRICT;
+
+    CREATE TABLE messages (
+      project_id TEXT NOT NULL,
+      id TEXT NOT NULL,
+      thread_id TEXT NOT NULL,
+      client_request_id TEXT NOT NULL,
+      role TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
+      content TEXT NOT NULL,
+      status TEXT NOT NULL CHECK (status IN ('completed', 'interrupted', 'failed')),
+      model TEXT,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (project_id, id),
+      UNIQUE (project_id, client_request_id, role),
+      CHECK (role = 'assistant' OR (status = 'completed' AND model IS NULL)),
+      FOREIGN KEY (project_id, thread_id, client_request_id)
+        REFERENCES turns(project_id, thread_id, request_id) ON DELETE CASCADE
+    ) STRICT;
+
+    CREATE INDEX messages_by_thread ON messages(project_id, thread_id, created_at);
+  `),
 ];
 
 /** @param {import("node:sqlite").DatabaseSync} database */
