@@ -11,6 +11,9 @@ test("guards credential CRUD and returns only public metadata", async ({ request
   expect(bootstrap.status()).toBe(200);
   const { csrfToken } = await bootstrap.json();
   const headers = { origin, "x-mindflow-csrf": csrfToken };
+  const missingTest = `${endpoint}/${randomUUID()}/test`;
+  expect((await request.post(missingTest, { headers: { origin } })).status()).toBe(403);
+  expect((await request.post(missingTest, { headers })).status()).toBe(404);
 
   const noCsrf = await request.post(endpoint, { headers: { origin }, data: input });
   expect(noCsrf.status()).toBe(403);
