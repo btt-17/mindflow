@@ -17,11 +17,15 @@ const encryptedRow = z.object({
   ciphertext: z.instanceof(Uint8Array), iv: z.instanceof(Uint8Array), authTag: z.instanceof(Uint8Array),
 });
 
-function maskedSuffix(secret: Uint8Array): string {
+function maskedSuffix(secret: Uint8Array, label: string): string {
   if (!(secret instanceof Uint8Array) || secret.length < 8 || secret.length > 4096 ||
       secret.some((byte) => byte < 33 || byte > 126)) {
     throw new Error("VAULT_INVALID_CREDENTIAL");
   }
+  const labelBytes = Buffer.from(label);
+  const containsSecret = labelBytes.includes(Buffer.from(secret.buffer, secret.byteOffset, secret.byteLength));
+  labelBytes.fill(0);
+  if (containsSecret) throw new Error("VAULT_INVALID_CREDENTIAL");
   return String.fromCharCode(...secret.subarray(-4));
 }
 
@@ -46,7 +50,7 @@ export class LocalCredentialRepository implements CredentialRepository {
     if (!parsedLabel.success || !credentialProvider.safeParse(provider).success) {
       throw new Error("VAULT_INVALID_CREDENTIAL");
     }
-    const suffix = maskedSuffix(secret);
+    const suffix = maskedSuffix(secret, parsedLabel.data);
     const id = randomUUID();
     return this.transaction(() => {
       const existing = this.database.prepare("SELECT 1 FROM provider_credentials WHERE owner_id = ? LIMIT 1")
@@ -62,11 +66,11 @@ export class LocalCredentialRepository implements CredentialRepository {
   }
 
   async replace(id: string, secret: Uint8Array) {
-    const suffix = maskedSuffix(secret);
     return this.transaction(() => {
-      const existing = this.database.prepare("SELECT provider FROM provider_credentials WHERE id = ? AND owner_id = ?")
+      const existing = this.database.prepare("SELECT provider, label FROM provider_credentials WHERE id = ? AND owner_id = ?")
         .get(id, this.ownerId);
       if (!existing) return null;
+      const suffix = maskedSuffix(secret, credentialLabel.parse(existing.label));
       const encrypted = this.encrypt(id, credentialProvider.parse(existing.provider), secret, false);
       const row = this.database.prepare(`
         UPDATE provider_credentials SET masked_suffix = ?, ciphertext = ?, iv = ?, auth_tag = ?, key_version = ?,
