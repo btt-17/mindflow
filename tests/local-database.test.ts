@@ -29,7 +29,7 @@ describe("local SQLite database", () => {
     try {
       owner = readLocalOwner(first);
       expect(owner).toMatch(/^[0-9a-f-]{36}$/);
-      expect(first.prepare("PRAGMA user_version").get()).toEqual({ user_version: 1 });
+      expect(first.prepare("PRAGMA user_version").get()).toEqual({ user_version: 2 });
       first.prepare("INSERT INTO projects (id, owner_id, title) VALUES ('p', ?, 'Demo')").run(owner);
     } finally {
       first.close();
@@ -42,6 +42,22 @@ describe("local SQLite database", () => {
       expect(statSync(env.MINDFLOW_DATA_DIR).mode & 0o777).toBe(0o700);
       expect(statSync(file).mode & 0o777).toBe(0o600);
     }
+  });
+
+  it("upgrades a version 1 database without losing projects or changing its owner", () => {
+    const old = openLocalDatabase(env);
+    const owner = readLocalOwner(old);
+    try {
+      old.prepare("INSERT INTO projects (id, owner_id, title) VALUES ('p', ?, 'Existing')").run(owner);
+      old.exec("DROP TABLE messages; DROP TABLE turns; DROP TABLE threads; PRAGMA user_version = 1");
+    } finally {
+      old.close();
+    }
+    database = openLocalDatabase(env);
+    expect(database.prepare("PRAGMA user_version").get()).toEqual({ user_version: 2 });
+    expect(readLocalOwner(database)).toBe(owner);
+    expect(database.prepare("SELECT title FROM projects WHERE id = 'p'").get()).toEqual({ title: "Existing" });
+    expect(database.prepare("SELECT count(*) AS count FROM messages").get()).toEqual({ count: 0 });
   });
 
   it("rejects foreign owners, cross-project edges, and duplicate links", () => {
