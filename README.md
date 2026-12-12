@@ -35,6 +35,8 @@ Startup initializes and migrates `mindflow.sqlite` in `MINDFLOW_DATA_DIR` (defau
 
 Local API sessions are bootstrapped by a same-origin POST to `/api/local/session`. The server sets an HttpOnly cookie and returns a CSRF token for the `X-Mindflow-CSRF` header on mutations. Sessions last eight hours or until the local server restarts.
 
+The local vault uses a private `vault-master.key` file outside SQLite for version `v1`. Back up the key separately. Set `MINDFLOW_KEYRING_JSON` to a version-to-base64 map of 32-byte keys or use `MINDFLOW_MASTER_KEY_FILE` for a mounted raw 32-byte key. `MINDFLOW_ACTIVE_KEY_VERSION` selects the key for new encryption. Keep older versions available to decrypt existing credentials.
+
 Run `npm run lint`, `npm run typecheck`, `npm test`, and `npm run build`. For browser checks, run `npx playwright install chromium` and `npm run test:e2e`.
 
 Dependency setup follows the official [Next.js](https://nextjs.org/docs/app/getting-started/installation), [Tailwind CSS](https://tailwindcss.com/docs/installation/framework-guides/nextjs), [shadcn/ui](https://ui.shadcn.com/docs/installation/next), [React Flow](https://reactflow.dev/learn/concepts/building-a-flow), [ELK](https://github.com/kieler/elkjs), [Zustand](https://zustand.docs.pmnd.rs/getting-started/introduction), [Zod](https://zod.dev/), [Vitest](https://vitest.dev/guide/), and [Playwright](https://playwright.dev/docs/intro) guides. Exact direct versions and transitive resolutions are recorded in the npm lockfile.
