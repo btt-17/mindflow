@@ -1,10 +1,11 @@
 "use client";
 
-import { Component, lazy, Suspense, useEffect, useMemo, type ReactNode } from "react";
-import { Box, ChevronRight, Circle, FolderOpen, GitFork, Languages, Network } from "lucide-react";
+import { Component, lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Box, ChevronRight, Circle, FolderOpen, GitFork, Languages, Network, Settings } from "lucide-react";
 import { demoGraph } from "@/lib/demo";
 import { dictionaries, type Dictionary, type Locale } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace-store";
+import { ProviderSettings } from "./provider-settings";
 import { Button } from "./ui/button";
 
 const GraphCanvas = lazy(() => import("./graph-canvas"));
@@ -30,6 +31,7 @@ class GraphErrorBoundary extends Component<{ children: ReactNode; dictionary: Di
 export function Workspace() {
   const { locale, activeView, selectedId, setLocale, select, open } = useWorkspace();
   const t = dictionaries[locale];
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const graph = useMemo(() => demoGraph(t), [t]);
   const current = activeView === "demo" ? graph.nodes.find(({ id }) => id === selectedId) : undefined;
 
@@ -47,6 +49,8 @@ export function Workspace() {
               <option value="en" lang="en">English</option><option value="vi" lang="vi">Tiếng Việt</option>
             </select>
           </label>
+          <Button type="button" variant="ghost" aria-label={t.settings.title} title={t.settings.title}
+            aria-haspopup="dialog" onClick={() => setSettingsOpen(true)}><Settings size={18} aria-hidden /></Button>
         </div>
       </header>
       <main className="workspace-grid">
@@ -115,6 +119,7 @@ export function Workspace() {
           ) : <p>{t.select}</p>}
         </aside>
       </main>
+      {settingsOpen && <ProviderSettings t={t.settings} locale={locale} onClose={() => setSettingsOpen(false)} />}
     </div>
   );
 }
