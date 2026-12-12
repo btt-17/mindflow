@@ -5,17 +5,32 @@ test("manages provider keys in Settings without retaining the key in browser sto
   const label = `Settings fixture ${randomUUID()}`;
   const secret = `fixture-${randomUUID()}-1234`;
   const replacement = `fixture-${randomUUID()}-5678`;
+  const submittedLabels: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && new URL(request.url()).pathname === "/api/settings/providers") {
+      submittedLabels.push(request.postDataJSON().label);
+    }
+  });
   await page.goto("/");
   await page.getByRole("button", { name: "Provider settings" }).click();
   const settings = page.getByRole("dialog");
   await expect(settings.getByText(/model-list access/)).toBeVisible();
-  await settings.getByLabel("Key label").fill(label);
+  const labelField = settings.getByLabel("Key label");
   const input = settings.getByLabel("OpenAI API key");
   await expect(input).toHaveAttribute("type", "password");
+  await labelField.fill(secret);
+  await input.fill(secret);
+  await settings.getByRole("button", { name: "Add key" }).click();
+  await expect(settings.getByRole("alert")).toHaveText("Check the key and its label.");
+  await expect(labelField).toHaveValue("");
+  await expect(input).toHaveValue("");
+
+  await labelField.fill(label);
   await input.fill(secret);
   await settings.getByRole("button", { name: "Add key" }).click();
   const row = settings.getByRole("listitem").filter({ hasText: label });
   await expect(row.getByText("OpenAI · ••••1234")).toBeVisible();
+  expect(submittedLabels).toEqual([label]);
   await expect(input).toHaveValue("");
 
   await settings.getByRole("button", { name: "Close" }).click();
