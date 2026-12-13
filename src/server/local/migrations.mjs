@@ -172,6 +172,18 @@ const migrations = [
       FOREIGN KEY (project_id, event_id) REFERENCES graph_events(project_id, id) ON DELETE CASCADE
     ) STRICT;
   `),
+  (database) => database.exec(`
+    CREATE TABLE graph_history (
+      project_id TEXT NOT NULL,
+      event_id TEXT NOT NULL,
+      target_event_id TEXT NOT NULL,
+      action TEXT NOT NULL CHECK (action IN ('undo', 'redo')),
+      PRIMARY KEY (project_id, event_id),
+      CHECK (event_id <> target_event_id),
+      FOREIGN KEY (project_id, event_id) REFERENCES graph_events(project_id, id) ON DELETE CASCADE,
+      FOREIGN KEY (project_id, target_event_id) REFERENCES graph_events(project_id, id)
+    ) STRICT;
+  `),
 ];
 
 /** @param {import("node:sqlite").DatabaseSync} database */

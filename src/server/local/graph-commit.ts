@@ -3,10 +3,11 @@ import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import type { Project } from "../../domain/graph";
 import { graphId, graphOperationsRequest, type GraphOperationsRequest } from "../../domain/graph-operations";
-import { planGraphOperations } from "../../domain/graph-planner";
+import { planGraphOperations, type GraphDelta } from "../../domain/graph-planner";
 import { GraphPlanningError } from "../../domain/node-planner";
 import { readLocalOwner } from "./database.mjs";
 import { readLocalGraphState, writeLocalGraphDelta } from "./graph-writer";
+import { planLocalGraphHistory, type HistoryAction } from "./graph-history";
 import { readLocalProject } from "./projects";
 
 const receiptRow = z.object({
@@ -14,7 +15,7 @@ const receiptRow = z.object({
 });
 const idMap = z.record(z.string(), graphId);
 
-function fingerprint(request: GraphOperationsRequest): string {
+function fingerprint(request: unknown): string {
   const canonical = JSON.stringify(request, (_key, value: unknown) => {
     if (!value || typeof value !== "object" || Array.isArray(value)) return value;
     const input = value as Record<string, unknown>;
@@ -35,7 +36,7 @@ function readRequest(projectId: string, input: unknown) {
   return parsed.data;
 }
 
-function checkRevision(project: Project, request: GraphOperationsRequest) {
+function checkRevision(project: Project, request: { baseRevision: number }) {
   if (project.archivedAt !== null) throw new GraphPlanningError("GRAPH_PROJECT_NOT_FOUND");
   if (project.graphRevision !== request.baseRevision) throw new GraphPlanningError("GRAPH_REVISION_CONFLICT");
 }
@@ -110,12 +111,18 @@ export function previewLocalGraphOperations(database: DatabaseSync, projectId: s
   }
 }
 
-export function commitLocalGraphOperations(
-  database: DatabaseSync, projectId: string, input: unknown, confirmationToken?: string,
+interface GraphTransition {
+  delta: GraphDelta[];
+  inverse: GraphDelta[];
+  temporaryIds?: Record<string, string>;
+  history?: { action: HistoryAction; targetEventId: string };
+}
+
+function commitGraphTransition(
+  database: DatabaseSync, projectId: string, request: { requestId: string; baseRevision: number },
+  hash: string, prepare: (project: Project) => GraphTransition,
 ): GraphCommitReceipt {
-  const request = readRequest(projectId, input);
   const { requestId } = request;
-  const hash = fingerprint(request);
   database.exec("BEGIN IMMEDIATE");
   try {
     const ownerId = readLocalOwner(database);
@@ -135,8 +142,7 @@ export function commitLocalGraphOperations(
     }
 
     checkRevision(project, request);
-    if (confirmationToken !== undefined) verify(confirmationToken, project, request, hash);
-    const plan = planRequest(database, projectId, request, confirmationToken !== undefined);
+    const plan = prepare(project);
     let revision = project.graphRevision;
     let eventId: string | null = null;
     if (plan.delta.length) {
@@ -152,9 +158,13 @@ export function commitLocalGraphOperations(
         INSERT INTO graph_events (project_id, id, revision, request_id, request_hash, actor_type, actor_user_id, operations, inverse)
         VALUES (?, ?, ?, ?, ?, 'user', ?, ?, ?)
       `).run(projectId, eventId, revision, requestId, hash, ownerId, JSON.stringify(plan.delta), JSON.stringify(plan.inverse));
+      if (plan.history) {
+        database.prepare(`INSERT INTO graph_history (project_id, event_id, target_event_id, action) VALUES (?, ?, ?, ?)`)
+          .run(projectId, eventId, plan.history.targetEventId, plan.history.action);
+      }
     }
 
-    const temporaryIds = Object.fromEntries(plan.temporaryIds);
+    const temporaryIds = plan.temporaryIds ?? {};
     database.prepare(`
       INSERT INTO graph_requests (project_id, request_id, request_hash, revision, event_id, temporary_ids)
       VALUES (?, ?, ?, ?, ?, ?)
@@ -165,4 +175,30 @@ export function commitLocalGraphOperations(
     database.exec("ROLLBACK");
     throw error;
   }
+}
+
+export function commitLocalGraphOperations(
+  database: DatabaseSync, projectId: string, input: unknown, confirmationToken?: string,
+): GraphCommitReceipt {
+  const request = readRequest(projectId, input);
+  const hash = fingerprint(request);
+  return commitGraphTransition(database, projectId, request, hash, (project) => {
+    if (confirmationToken !== undefined) verify(confirmationToken, project, request, hash);
+    const plan = planRequest(database, projectId, request, confirmationToken !== undefined);
+    return { ...plan, temporaryIds: Object.fromEntries(plan.temporaryIds) };
+  });
+}
+
+const historyRequest = z.strictObject({ requestId: graphId, baseRevision: z.int().nonnegative() });
+
+export function commitLocalGraphHistory(
+  database: DatabaseSync, projectId: string, action: HistoryAction, input: unknown,
+): GraphCommitReceipt {
+  const parsed = historyRequest.safeParse(input);
+  if (!graphId.safeParse(projectId).success || !parsed.success || (action !== "undo" && action !== "redo")) {
+    throw new GraphPlanningError("GRAPH_INVALID_REQUEST");
+  }
+  const request = parsed.data;
+  return commitGraphTransition(database, projectId, request, fingerprint([action, request]),
+    () => planLocalGraphHistory(database, projectId, action));
 }
