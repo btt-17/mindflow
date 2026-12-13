@@ -29,7 +29,7 @@ describe("local SQLite database", () => {
     try {
       owner = readLocalOwner(first);
       expect(owner).toMatch(/^[0-9a-f-]{36}$/);
-      expect(first.prepare("PRAGMA user_version").get()).toEqual({ user_version: 3 });
+      expect(first.prepare("PRAGMA user_version").get()).toEqual({ user_version: 4 });
       first.prepare("INSERT INTO projects (id, owner_id, title) VALUES ('p', ?, 'Demo')").run(owner);
     } finally {
       first.close();
@@ -49,12 +49,16 @@ describe("local SQLite database", () => {
     const owner = readLocalOwner(old);
     try {
       old.prepare("INSERT INTO projects (id, owner_id, title) VALUES ('p', ?, 'Existing')").run(owner);
-      old.exec("DROP TABLE provider_credentials; DROP TABLE messages; DROP TABLE turns; DROP TABLE threads; PRAGMA user_version = 1");
+      old.exec(`
+        DROP TABLE node_sources; DROP TABLE graph_events; DROP INDEX message_source_identity;
+        DROP TABLE provider_credentials;
+        DROP TABLE messages; DROP TABLE turns; DROP TABLE threads; PRAGMA user_version = 1;
+      `);
     } finally {
       old.close();
     }
     database = openLocalDatabase(env);
-    expect(database.prepare("PRAGMA user_version").get()).toEqual({ user_version: 3 });
+    expect(database.prepare("PRAGMA user_version").get()).toEqual({ user_version: 4 });
     expect(readLocalOwner(database)).toBe(owner);
     expect(database.prepare("SELECT title FROM projects WHERE id = 'p'").get()).toEqual({ title: "Existing" });
     expect(database.prepare("SELECT count(*) AS count FROM messages").get()).toEqual({ count: 0 });
