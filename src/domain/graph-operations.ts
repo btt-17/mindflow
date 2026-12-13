@@ -2,6 +2,7 @@ import { z } from "zod";
 import { edgeRelations, nodeKinds, nodeStatuses } from "./graph";
 
 const id = z.uuid();
+export { id as graphId };
 const tempId = z.string().regex(/^tmp:[A-Za-z0-9_-]{1,64}$/);
 const reference = z.union([id, tempId]);
 const version = z.int().positive();
