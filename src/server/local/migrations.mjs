@@ -122,6 +122,43 @@ const migrations = [
 
     CREATE INDEX credentials_by_owner ON provider_credentials(owner_id, provider);
   `),
+  (database) => database.exec(`
+    CREATE TABLE graph_events (
+      project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      id TEXT NOT NULL,
+      revision INTEGER NOT NULL CHECK (revision > 0),
+      request_id TEXT NOT NULL,
+      request_hash TEXT NOT NULL CHECK (length(request_hash) = 64 AND request_hash NOT GLOB '*[^0-9a-f]*'),
+      actor_type TEXT NOT NULL CHECK (actor_type IN ('user', 'agent')),
+      actor_user_id TEXT NOT NULL REFERENCES installation(owner_id),
+      turn_id TEXT,
+      operations TEXT NOT NULL
+        CHECK (CASE WHEN json_valid(operations) THEN json_type(operations) = 'array' ELSE 0 END),
+      inverse TEXT NOT NULL
+        CHECK (CASE WHEN json_valid(inverse) THEN json_type(inverse) = 'array' ELSE 0 END),
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (project_id, id),
+      UNIQUE (project_id, revision),
+      UNIQUE (project_id, request_id),
+      FOREIGN KEY (project_id, turn_id) REFERENCES turns(project_id, id)
+    ) STRICT;
+
+    CREATE UNIQUE INDEX message_source_identity ON messages(project_id, id, role);
+
+    CREATE TABLE node_sources (
+      project_id TEXT NOT NULL,
+      node_id TEXT NOT NULL,
+      message_id TEXT NOT NULL,
+      excerpt TEXT NOT NULL DEFAULT '',
+      source_type TEXT NOT NULL CHECK (source_type IN ('user', 'assistant')),
+      PRIMARY KEY (project_id, node_id, message_id),
+      FOREIGN KEY (project_id, node_id) REFERENCES nodes(project_id, id) ON DELETE CASCADE,
+      FOREIGN KEY (project_id, message_id, source_type) REFERENCES messages(project_id, id, role) ON DELETE CASCADE
+    ) STRICT;
+
+    CREATE INDEX graph_events_by_turn ON graph_events(project_id, turn_id);
+    CREATE INDEX node_sources_by_message ON node_sources(project_id, message_id);
+  `),
 ];
 
 /** @param {import("node:sqlite").DatabaseSync} database */
