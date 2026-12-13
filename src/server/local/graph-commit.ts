@@ -1,6 +1,7 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
+import type { Project } from "../../domain/graph";
 import { graphId, graphOperationsRequest, type GraphOperationsRequest } from "../../domain/graph-operations";
 import { planGraphOperations } from "../../domain/graph-planner";
 import { GraphPlanningError } from "../../domain/node-planner";
@@ -28,11 +29,92 @@ export interface GraphCommitReceipt {
   temporaryIds: Record<string, string>;
 }
 
-export function commitLocalGraphOperations(database: DatabaseSync, projectId: string, input: unknown): GraphCommitReceipt {
+function readRequest(projectId: string, input: unknown) {
   const parsed = graphOperationsRequest.safeParse(input);
   if (!graphId.safeParse(projectId).success || !parsed.success) throw new GraphPlanningError("GRAPH_INVALID_REQUEST");
-  const request = parsed.data;
-  const { requestId, operations } = request;
+  return parsed.data;
+}
+
+function checkRevision(project: Project, request: GraphOperationsRequest) {
+  if (project.archivedAt !== null) throw new GraphPlanningError("GRAPH_PROJECT_NOT_FOUND");
+  if (project.graphRevision !== request.baseRevision) throw new GraphPlanningError("GRAPH_REVISION_CONFLICT");
+}
+
+const ttl = 5 * 60 * 1000;
+const globals = globalThis as typeof globalThis & { mindflowGraphConfirmationKey?: Buffer };
+const signingKey = globals.mindflowGraphConfirmationKey ??= randomBytes(32);
+
+function sign(project: Project, request: GraphOperationsRequest, hash: string, expiresAt: number) {
+  const payload = JSON.stringify([project.ownerId, project.id, request.baseRevision, request.requestId, hash, expiresAt]);
+  return createHmac("sha256", signingKey).update(payload).digest("base64url");
+}
+
+function verify(token: string, project: Project, request: GraphOperationsRequest, hash: string) {
+  const parts = /^(\d{13})\.([A-Za-z0-9_-]{43})$/.exec(token);
+  const expiresAt = Number(parts?.[1]);
+  if (!parts || expiresAt <= Date.now() || !timingSafeEqual(Buffer.from(parts[2]), Buffer.from(sign(project, request, hash, expiresAt)))) {
+    throw new GraphPlanningError("GRAPH_CONFIRMATION_INVALID");
+  }
+}
+
+function planRequest(database: DatabaseSync, projectId: string, { operations }: GraphOperationsRequest, confirmed: boolean) {
+  if (!confirmed && operations.some(({ type }) => type === "remove_edge" || type === "merge_nodes" || type === "archive_node")) {
+    throw new GraphPlanningError("GRAPH_CONFIRMATION_REQUIRED");
+  }
+  const sourceIds = operations.flatMap((operation) => "sourceMessageIds" in operation ? operation.sourceMessageIds ?? [] : []);
+  const loaded = readLocalGraphState(database, projectId, sourceIds);
+  if (!loaded) throw new GraphPlanningError("GRAPH_PROJECT_NOT_FOUND");
+  const allocations = new Map<string, string>();
+  for (const operation of operations) {
+    if (operation.type === "create_node" || operation.type === "create_edge") allocations.set(operation.tempId, randomUUID());
+  }
+  return planGraphOperations(loaded.state, operations, {
+    allocations, allowDecisionChange: confirmed, archiveTime: confirmed ? new Date().toISOString() : undefined,
+  });
+}
+
+export function previewLocalGraphOperations(database: DatabaseSync, projectId: string, input: unknown) {
+  const request = readRequest(projectId, input);
+  database.exec("BEGIN");
+  try {
+    const project = readLocalProject(database, readLocalOwner(database), projectId);
+    if (!project) throw new GraphPlanningError("GRAPH_PROJECT_NOT_FOUND");
+    checkRevision(project, request);
+    let requiresConfirmation = false;
+    let plan: ReturnType<typeof planRequest>;
+    try {
+      plan = planRequest(database, projectId, request, false);
+    } catch (error) {
+      if (!(error instanceof GraphPlanningError) || error.code !== "GRAPH_CONFIRMATION_REQUIRED") throw error;
+      requiresConfirmation = true;
+      plan = planRequest(database, projectId, request, true);
+    }
+    const summary = { changedNodes: [] as string[], archivedNodes: [] as string[], createdEdges: 0, movedEdges: 0, removedEdges: 0 };
+    for (const { entity, before, after } of plan.delta) {
+      if (entity === "node" && after) {
+        (after.status === "archived" ? summary.archivedNodes : summary.changedNodes).push(after.title);
+      } else if (entity === "edge") {
+        if (!after) summary.removedEdges += 1;
+        else if (before) summary.movedEdges += 1;
+        else summary.createdEdges += 1;
+      }
+    }
+    const expiresAt = Date.now() + ttl;
+    const confirmationToken = requiresConfirmation
+      ? `${expiresAt}.${sign(project, request, fingerprint(request), expiresAt)}` : null;
+    database.exec("COMMIT");
+    return { revision: request.baseRevision, requiresConfirmation, confirmationToken, summary };
+  } catch (error) {
+    database.exec("ROLLBACK");
+    throw error;
+  }
+}
+
+export function commitLocalGraphOperations(
+  database: DatabaseSync, projectId: string, input: unknown, confirmationToken?: string,
+): GraphCommitReceipt {
+  const request = readRequest(projectId, input);
+  const { requestId } = request;
   const hash = fingerprint(request);
   database.exec("BEGIN IMMEDIATE");
   try {
@@ -52,22 +134,9 @@ export function commitLocalGraphOperations(database: DatabaseSync, projectId: st
       return result;
     }
 
-    if (project.archivedAt !== null) throw new GraphPlanningError("GRAPH_PROJECT_NOT_FOUND");
-    if (project.graphRevision !== request.baseRevision) throw new GraphPlanningError("GRAPH_REVISION_CONFLICT");
-    if (operations.some(({ type }) => type === "remove_edge" || type === "merge_nodes" || type === "archive_node")) {
-      throw new GraphPlanningError("GRAPH_CONFIRMATION_REQUIRED");
-    }
-    const sourceIds = operations.flatMap((operation) => "sourceMessageIds" in operation ? operation.sourceMessageIds ?? [] : []);
-    const loaded = readLocalGraphState(database, projectId, sourceIds);
-    if (!loaded) throw new GraphPlanningError("GRAPH_PROJECT_NOT_FOUND");
-    const allocations = new Map<string, string>();
-    for (const operation of operations) {
-      if (operation.type === "create_node" || operation.type === "create_edge") {
-        allocations.set(operation.tempId, randomUUID());
-      }
-    }
-
-    const plan = planGraphOperations(loaded.state, operations, { allocations });
+    checkRevision(project, request);
+    if (confirmationToken !== undefined) verify(confirmationToken, project, request, hash);
+    const plan = planRequest(database, projectId, request, confirmationToken !== undefined);
     let revision = project.graphRevision;
     let eventId: string | null = null;
     if (plan.delta.length) {
