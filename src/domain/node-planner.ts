@@ -121,13 +121,19 @@ export function planGraphNodes(state: NodePlanningState, operations: readonly Gr
         value !== undefined && before[key as keyof PlannedNode] !== value);
       if (fields.status === "archived") throw new GraphPlanningError("GRAPH_ARCHIVE_REQUIRED");
       const wasConfirmed = before.kind === "decision" && before.status === "confirmed";
-      const wouldConfirm = (fields.kind ?? before.kind) === "decision" && (fields.status ?? before.status) === "confirmed";
-      if (changes.length && (wasConfirmed || wouldConfirm) && !options.allowDecisionChange) {
+      const nextKind = fields.kind ?? before.kind;
+      const nextStatus = fields.status ?? before.status;
+      const decisionTransition = (before.kind === "decision" || nextKind === "decision") &&
+        (nextKind !== before.kind || nextStatus !== before.status);
+      if (changes.length && (wasConfirmed || decisionTransition) && !options.allowDecisionChange) {
         throw new GraphPlanningError("GRAPH_CONFIRMATION_REQUIRED");
       }
       const sources = addSources(state, before.sources, sourceMessageIds);
       if (!changes.length && sources.length === before.sources.length) continue;
       after = { ...before, ...Object.fromEntries(changes), sources };
+      if (after.kind === "fact" && after.verification === "verified" && !sources.length) {
+        throw new GraphPlanningError("GRAPH_INVALID_SOURCE");
+      }
     } else {
       const { x, y, pinned } = operation;
       if (before.position.x === x && before.position.y === y && before.pinned === pinned) continue;
