@@ -159,6 +159,19 @@ const migrations = [
     CREATE INDEX graph_events_by_turn ON graph_events(project_id, turn_id);
     CREATE INDEX node_sources_by_message ON node_sources(project_id, message_id);
   `),
+  (database) => database.exec(`
+    CREATE TABLE graph_requests (
+      project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      request_id TEXT NOT NULL,
+      request_hash TEXT NOT NULL CHECK (length(request_hash) = 64 AND request_hash NOT GLOB '*[^0-9a-f]*'),
+      revision INTEGER NOT NULL CHECK (revision >= 0),
+      event_id TEXT,
+      temporary_ids TEXT NOT NULL
+        CHECK (CASE WHEN json_valid(temporary_ids) THEN json_type(temporary_ids) = 'object' ELSE 0 END),
+      PRIMARY KEY (project_id, request_id),
+      FOREIGN KEY (project_id, event_id) REFERENCES graph_events(project_id, id) ON DELETE CASCADE
+    ) STRICT;
+  `),
 ];
 
 /** @param {import("node:sqlite").DatabaseSync} database */
