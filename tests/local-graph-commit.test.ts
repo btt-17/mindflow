@@ -2,9 +2,9 @@ import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { openLocalDatabase } from "../src/server/local/database.mjs";
-import { commitLocalGraphOperations } from "../src/server/local/graph-commit";
+import { commitLocalGraphOperations, previewLocalGraphOperations } from "../src/server/local/graph-commit";
 import { LocalProjectRepository } from "../src/server/local/projects";
 
 let directory: string;
@@ -92,4 +92,60 @@ it("rejects invalid, unavailable-project, and protected requests without graph w
     { ...input.operations[0], kind: "decision", status: "confirmed" },
   ] })).toThrow("GRAPH_CONFIRMATION_REQUIRED");
   expect(database.prepare("SELECT count(*) AS count FROM graph_requests").get()).toEqual({ count: 0 });
+});
+
+it("previews without writes, binds confirmation and replays the exact commit", async () => {
+  const created = commitLocalGraphOperations(database, projectId, request());
+  const id = created.temporaryIds["tmp:new"];
+  const input = { baseRevision: 1, requestId: randomUUID(), operations: [
+    { type: "archive_node", id, expectedVersion: 1 },
+  ] };
+  const preview = previewLocalGraphOperations(database, projectId, input);
+  expect(preview).toMatchObject({
+    revision: 1, requiresConfirmation: true, confirmationToken: expect.any(String),
+    summary: { archivedNodes: ["New"], removedEdges: 0 },
+  });
+  expect(database.prepare("SELECT status, version FROM nodes").get()).toEqual({ status: "active", version: 1 });
+  expect(database.prepare("SELECT count(*) AS count FROM graph_requests").get()).toEqual({ count: 1 });
+
+  const token = preview.confirmationToken!;
+  expect(() => commitLocalGraphOperations(database, projectId, input)).toThrow("GRAPH_CONFIRMATION_REQUIRED");
+  const malformed = token + "a";
+  expect(() => commitLocalGraphOperations(database, projectId, input, malformed)).toThrow("GRAPH_CONFIRMATION_INVALID");
+  const tampered = token.slice(0, -1) + (token.endsWith("a") ? "b" : "a");
+  expect(() => commitLocalGraphOperations(database, projectId, input, tampered)).toThrow("GRAPH_CONFIRMATION_INVALID");
+  expect(() => commitLocalGraphOperations(database, projectId, { ...input, operations: [] }, token))
+    .toThrow("GRAPH_CONFIRMATION_INVALID");
+  expect(() => commitLocalGraphOperations(database, projectId, { ...input, requestId: randomUUID() }, token))
+    .toThrow("GRAPH_CONFIRMATION_INVALID");
+  const other = await new LocalProjectRepository(database).createProject({ title: "Other" });
+  commitLocalGraphOperations(database, other.id, request());
+  expect(() => commitLocalGraphOperations(database, other.id, input, token)).toThrow("GRAPH_CONFIRMATION_INVALID");
+
+  const result = commitLocalGraphOperations(database, projectId, input, token);
+  expect(result.revision).toBe(2);
+  expect(database.prepare("SELECT status, version FROM nodes WHERE id = ?").get(id)).toEqual({ status: "archived", version: 2 });
+  expect(commitLocalGraphOperations(database, projectId, input)).toEqual(result);
+});
+
+it("rejects expired and stale confirmations, including decision edits via planner classification", () => {
+  const input = request();
+  const decision = { ...input, operations: [{ ...input.operations[0], kind: "decision", status: "confirmed" }] };
+  const preview = previewLocalGraphOperations(database, projectId, decision);
+  expect(preview.requiresConfirmation).toBe(true);
+  const token = preview.confirmationToken!;
+  vi.useFakeTimers();
+  try {
+    vi.setSystemTime(Date.now() + 6 * 60 * 1000);
+    expect(() => commitLocalGraphOperations(database, projectId, decision, token)).toThrow("GRAPH_CONFIRMATION_INVALID");
+  } finally {
+    vi.useRealTimers();
+  }
+  commitLocalGraphOperations(database, projectId, request());
+  expect(() => commitLocalGraphOperations(database, projectId, decision, token)).toThrow("GRAPH_REVISION_CONFLICT");
+  expect(() => previewLocalGraphOperations(database, projectId, decision)).toThrow("GRAPH_REVISION_CONFLICT");
+  const fresh = { ...decision, baseRevision: 1, requestId: randomUUID() };
+  const current = previewLocalGraphOperations(database, projectId, fresh);
+  expect(commitLocalGraphOperations(database, projectId, fresh, current.confirmationToken!).revision).toBe(2);
+  expect(database.prepare("SELECT status FROM nodes WHERE kind = 'decision'").get()).toEqual({ status: "confirmed" });
 });
