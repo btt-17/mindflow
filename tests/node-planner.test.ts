@@ -74,3 +74,38 @@ it("rejects stale versions, nonexistent nodes, and foreign graph or source recor
     .toThrow("GRAPH_INVALID_SOURCE");
   expect(() => planGraphNodes({ ...state, projectId: foreign.projectId }, [], options)).toThrow("GRAPH_INVALID_STATE");
 });
+
+it("requires valid provenance before verifying a fact", () => {
+  const { state, node, source, options } = fixture();
+  const fact: PlannedNode = { ...node, kind: "fact", status: "active", verification: "unverified", sources: [] };
+  const update = { type: "update_node", id: fact.id, expectedVersion: 3, fields: { verification: "verified" } } as const;
+  const withoutSource = { ...state, nodes: [fact] };
+
+  expect(() => planGraphNodes(withoutSource, [update], options)).toThrow("GRAPH_INVALID_SOURCE");
+  expect(() => planGraphNodes(withoutSource, [{ ...update, sourceMessageIds: [randomUUID()] }], options))
+    .toThrow("GRAPH_INVALID_SOURCE");
+
+  const attached = planGraphNodes(withoutSource, [{ ...update, sourceMessageIds: [source.messageId] }], options);
+  expect(attached.delta[0].after).toMatchObject({ verification: "verified", sources: [source], pinned: true, version: 4 });
+  const withSource = { ...state, nodes: [{ ...fact, sources: [source] }] };
+  expect(planGraphNodes(withSource, [update], options).delta[0].after?.sources).toEqual([source]);
+});
+
+it("requires trusted authorization for decision status and kind transitions", () => {
+  const { state, node, options } = fixture();
+  const proposed: PlannedNode = { ...node, status: "proposed" };
+  const draft = { ...state, nodes: [proposed] };
+  const update = { type: "update_node", id: node.id, expectedVersion: 3 } as const;
+  const activate = { ...update, fields: { status: "active" } } as const;
+  const convert = { ...update, fields: { kind: "idea", status: "active" } } as const;
+  const idea = { ...state, nodes: [{ ...node, kind: "idea" as const, status: "active" as const }] };
+
+  expect(() => planGraphNodes(draft, [activate], options)).toThrow("GRAPH_CONFIRMATION_REQUIRED");
+  expect(() => planGraphNodes(draft, [convert], options)).toThrow("GRAPH_CONFIRMATION_REQUIRED");
+  expect(() => planGraphNodes(idea, [{ ...update, fields: { kind: "decision" } }], options))
+    .toThrow("GRAPH_CONFIRMATION_REQUIRED");
+  expect(planGraphNodes(draft, [{ ...update, fields: { title: "Draft edit" } }], options).delta[0].after)
+    .toMatchObject({ status: "proposed", pinned: true, title: "Draft edit" });
+  expect(planGraphNodes(draft, [activate], { ...options, allowDecisionChange: true }).delta[0].after)
+    .toMatchObject({ status: "active", kind: "decision", pinned: true, version: 4 });
+});
