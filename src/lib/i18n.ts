@@ -8,6 +8,16 @@ export const en = {
   projectsFailed: "Could not load saved projects.",
   projectCreateFailed: "Could not create the project.",
   readOnly: "Read-only",
+  nodeEditor: {
+    add: "Add node", edit: "Edit node", title: "Node title", summary: "Node summary", kind: "Node type",
+    save: "Save node", cancel: "Cancel", saving: "Saving graph…",
+    errors: {
+      conflict: "The graph changed. Review the latest version before saving again.",
+      confirmation: "This change requires confirmation.",
+      failed: "Could not confirm the graph save.",
+      refresh: "Changes saved. Reload the graph to see them.",
+    },
+  },
   demo: "Demo",
   empty: "Empty workspace",
   graph: "Knowledge graph",
@@ -75,6 +85,16 @@ export const dictionaries = {
     projectsFailed: "Không tải được các dự án đã lưu.",
     projectCreateFailed: "Không tạo được dự án.",
     readOnly: "Chỉ xem",
+    nodeEditor: {
+      add: "Thêm nút", edit: "Sửa nút", title: "Tên nút", summary: "Tóm tắt nút", kind: "Loại nút",
+      save: "Lưu nút", cancel: "Hủy", saving: "Đang lưu đồ thị…",
+      errors: {
+        conflict: "Đồ thị đã thay đổi. Hãy xem bản mới nhất trước khi lưu lại.",
+        confirmation: "Thay đổi này cần xác nhận.",
+        failed: "Không xác nhận được việc lưu đồ thị.",
+        refresh: "Đã lưu thay đổi. Hãy tải lại đồ thị để xem.",
+      },
+    },
     demo: "Bản mẫu",
     empty: "Không gian trống",
     graph: "Đồ thị tri thức",

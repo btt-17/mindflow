@@ -42,7 +42,7 @@ test("creates and reopens a saved local project with network access blocked", as
   await expect(workspace.getByRole("alert")).toContainText("Không tải được đồ thị.");
   await workspace.getByRole("button", { name: "Thử lại" }).click();
   await expect(page.getByRole("heading", { name: title, level: 1 })).toBeVisible();
-  await expect(page.getByText("Chỉ xem")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Thêm nút" })).toBeVisible();
   await expect(page.getByRole("group", { name: "Saved topic" })).toBeVisible();
   await page.getByRole("navigation", { name: "Chủ đề" }).getByRole("button", { name: "Saved topic" }).click();
   await expect(page.getByText("Stored in SQLite")).toBeVisible();

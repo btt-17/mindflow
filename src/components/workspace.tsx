@@ -2,10 +2,12 @@
 
 import { Component, lazy, Suspense, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { Box, ChevronRight, Circle, FolderOpen, GitFork, Languages, Network, Settings } from "lucide-react";
+import type { GraphOperation } from "@/domain/graph-operations";
 import { demoGraph } from "@/lib/demo";
 import { dictionaries, type Dictionary, type Locale } from "@/lib/i18n";
 import { useLocalProjects } from "@/lib/local-projects";
 import { useWorkspace } from "@/lib/workspace-store";
+import { NodeEditor } from "./node-editor";
 import { ProviderSettings } from "./provider-settings";
 import { Button } from "./ui/button";
 
@@ -36,12 +38,17 @@ export function Workspace() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const demo = useMemo(() => demoGraph(t), [t]);
   const local = useLocalProjects();
+  const [editor, setEditor] = useState<{ projectId: string; nodeId: string | null } | null>(null);
   const isDemo = !local.saved && activeView === "demo";
   const graph = local.saved?.graph ?? (isDemo ? demo : emptyGraph);
   const current = graph.nodes.find(({ id }) => id === selectedId);
+  const editable = local.saved?.graph && local.saved.project.archivedAt === null;
+  const activeEditor = editable && editor && editor.projectId === local.saved?.project.id &&
+    (editor.nodeId === null || editor.nodeId === current?.id) ? editor : null;
   const projectTitle = local.saved?.project.title ?? (isDemo ? t.project : t.empty);
 
   function openSample(view: "demo" | "empty") {
+    setEditor(null);
     local.hide();
     open(view);
   }
@@ -51,8 +58,21 @@ export function Workspace() {
     const form = event.currentTarget;
     const title = (form.elements.namedItem("title") as HTMLInputElement).value.trim();
     if (await local.create(title)) {
+      setEditor(null);
       select(null);
       form.reset();
+    }
+  }
+
+  function openEditor(nodeId: string | null) {
+    if (local.saved) setEditor({ projectId: local.saved.project.id, nodeId });
+  }
+
+  async function saveNode(operation: GraphOperation) {
+    const result = await local.mutateGraph([operation]);
+    if (result) {
+      setEditor(null);
+      if (operation.type === "create_node") select(result[operation.tempId] ?? null);
     }
   }
 
@@ -87,7 +107,7 @@ export function Workspace() {
             {local.projects.map((project) => (
               <Button key={project.id} className="project-button max-w-full" variant="ghost"
                 aria-pressed={local.saved?.project.id === project.id}
-                onClick={() => { select(null); local.show(project); }}>
+                onClick={() => { setEditor(null); select(null); local.show(project); }}>
                 <FolderOpen size={17} aria-hidden className="shrink-0" />
                 <span className="min-w-0 wrap-anywhere">{project.title}</span>
               </Button>
@@ -119,7 +139,8 @@ export function Workspace() {
               <h1 id="project-title" className="wrap-anywhere">{projectTitle}</h1>
             </div>
             {isDemo && <span className="demo-tag" title={t.demoNote}>{t.demo}</span>}
-            {local.saved && <span className="demo-tag">{t.readOnly}</span>}
+            {local.saved?.project.archivedAt && <span className="demo-tag">{t.readOnly}</span>}
+            {editable && <Button type="button" disabled={local.writing} onClick={() => openEditor(null)}>{t.nodeEditor.add}</Button>}
           </div>
           {local.saved?.failed ? (
             <div className="canvas-state" role="alert">{t.failed}
@@ -137,11 +158,19 @@ export function Workspace() {
         </section>
         <aside className="inspector" aria-labelledby="inspector-title">
           <h2 id="inspector-title">{t.inspector}</h2>
-          {current ? (
+          {local.writing && <p role="status">{t.nodeEditor.saving}</p>}
+          {local.writeError && <p role="alert">{t.nodeEditor.errors[local.writeError]}</p>}
+          {activeEditor ? (
+            <NodeEditor key={activeEditor.nodeId ? `${current?.id}:${current?.version}` : activeEditor.projectId}
+              dictionary={t} node={activeEditor.nodeId ? current : undefined} busy={local.writing}
+              cancel={() => setEditor(null)} save={saveNode} />
+          ) : current ? (
             <>
               <span className="kind-label">{t.kinds[current.kind]}</span>
               <h3>{current.title}</h3>
               <span className="status-pill">{t.statuses[current.status]}</span>
+              {editable && current.status !== "archived" && <Button type="button" variant="outline" className="ml-2"
+                disabled={local.writing} onClick={() => openEditor(current.id)}>{t.nodeEditor.edit}</Button>}
               <section className="detail-section">
                 <h4>{t.details}</h4><p>{current.summary}</p>
               </section>
