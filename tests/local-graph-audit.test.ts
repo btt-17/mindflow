@@ -33,10 +33,10 @@ afterEach(() => {
 });
 
 it("upgrades v3 while preserving graph, conversation, and installation rows", () => {
-  database.exec("DROP TABLE graph_requests; DROP TABLE node_sources; DROP TABLE graph_events; DROP INDEX message_source_identity; PRAGMA user_version = 3");
+  database.exec("DROP TABLE graph_history; DROP TABLE graph_requests; DROP TABLE node_sources; DROP TABLE graph_events; DROP INDEX message_source_identity; PRAGMA user_version = 3");
   database.close();
   database = openLocalDatabase({ MINDFLOW_DATA_DIR: directory });
-  expect(database.prepare("PRAGMA user_version").get()).toEqual({ user_version: 5 });
+  expect(database.prepare("PRAGMA user_version").get()).toEqual({ user_version: 6 });
   expect(readLocalOwner(database)).toBe(owner);
   expect(database.prepare("SELECT title FROM nodes WHERE id = 'n1'").get()).toEqual({ title: "Topic" });
   expect(database.prepare("SELECT content FROM messages WHERE id = 'm1'").get()).toEqual({ content: "Evidence" });
