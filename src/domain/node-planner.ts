@@ -23,6 +23,7 @@ export type GraphPlanningCode =
   | "GRAPH_INVALID_TEMP_ID" | "GRAPH_INVALID_SOURCE" | "GRAPH_CONFIRMATION_REQUIRED"
   | "GRAPH_ARCHIVE_REQUIRED" | "GRAPH_UNSUPPORTED_OPERATION"
   | "GRAPH_UNKNOWN_EDGE" | "GRAPH_SELF_EDGE" | "GRAPH_DUPLICATE_EDGE" | "GRAPH_HIERARCHY_CYCLE"
+  | "GRAPH_SELF_MERGE"
   | "GRAPH_INVALID_REQUEST" | "GRAPH_PROJECT_NOT_FOUND" | "GRAPH_REVISION_CONFLICT" | "GRAPH_REQUEST_CONFLICT";
 
 export class GraphPlanningError extends Error {
@@ -77,9 +78,9 @@ function addSources(state: NodePlanningState, existing: readonly NodeSource[], i
   return [...sources.values()];
 }
 
-function existingNode(nodes: ReadonlyMap<string, PlannedNode>, id: string, version: number) {
+export function requireActiveNode(nodes: ReadonlyMap<string, PlannedNode>, id: string, version: number) {
   const node = nodes.get(id);
-  if (!node || node.status === "archived") throw new GraphPlanningError("GRAPH_UNKNOWN_NODE");
+  if (!node || node.status === "archived" || node.archivedAt !== null) throw new GraphPlanningError("GRAPH_UNKNOWN_NODE");
   if (node.version !== version) throw new GraphPlanningError("GRAPH_VERSION_CONFLICT");
   return node;
 }
@@ -115,7 +116,7 @@ export function planGraphNodes(state: NodePlanningState, operations: readonly Gr
     if (operation.type !== "update_node" && operation.type !== "move_node") {
       throw new GraphPlanningError("GRAPH_UNSUPPORTED_OPERATION");
     }
-    const before = existingNode(nodes, operation.id, operation.expectedVersion);
+    const before = requireActiveNode(nodes, operation.id, operation.expectedVersion);
     let after: PlannedNode;
     if (operation.type === "update_node") {
       const { fields, sourceMessageIds } = operation;

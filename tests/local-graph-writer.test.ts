@@ -102,3 +102,25 @@ it("rejects interrupted provenance even if supplied directly to the writer", () 
   database.exec("ROLLBACK");
   expect(read()).toEqual(original);
 });
+
+it("round-trips an archived merge without deleting its scoped thread", () => {
+  const target = randomUUID();
+  database.prepare("INSERT INTO nodes (project_id, id, title, kind) VALUES ('p', ?, 'Target', 'topic')").run(target);
+  database.prepare("UPDATE threads SET scope_node_id = ? WHERE project_id = 'p'").run(nodeId);
+  const original = read();
+  const plan = planGraphOperations(original, [{
+    type: "merge_nodes", sourceId: nodeId, targetId: target, expectedVersions: { source: 1, target: 1 },
+  }], { allocations: new Map(), archiveTime: "2026-12-13T00:00:00Z" });
+
+  database.exec("BEGIN IMMEDIATE");
+  writeLocalGraphDelta(database, "p", plan.delta);
+  database.exec("COMMIT");
+  expect(read().nodes.find(({ id }) => id === nodeId)).toMatchObject({ status: "archived", version: 2 });
+  expect(database.prepare("SELECT scope_node_id FROM threads WHERE project_id = 'p'").get())
+    .toEqual({ scope_node_id: nodeId });
+
+  database.exec("BEGIN IMMEDIATE");
+  writeLocalGraphDelta(database, "p", plan.inverse);
+  database.exec("COMMIT");
+  expect(read()).toEqual(original);
+});
