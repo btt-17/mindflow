@@ -21,7 +21,8 @@ export interface NodeDelta {
 export type GraphPlanningCode =
   | "GRAPH_INVALID_STATE" | "GRAPH_UNKNOWN_NODE" | "GRAPH_VERSION_CONFLICT"
   | "GRAPH_INVALID_TEMP_ID" | "GRAPH_INVALID_SOURCE" | "GRAPH_CONFIRMATION_REQUIRED"
-  | "GRAPH_ARCHIVE_REQUIRED" | "GRAPH_UNSUPPORTED_OPERATION";
+  | "GRAPH_ARCHIVE_REQUIRED" | "GRAPH_UNSUPPORTED_OPERATION"
+  | "GRAPH_UNKNOWN_EDGE" | "GRAPH_SELF_EDGE" | "GRAPH_DUPLICATE_EDGE" | "GRAPH_HIERARCHY_CYCLE";
 
 export class GraphPlanningError extends Error {
   constructor(readonly code: GraphPlanningCode) {
@@ -51,13 +52,13 @@ export function resolveGraphReference(reference: string, claimed: ReadonlyMap<st
   return id;
 }
 
-interface NodePlanningState {
+export interface NodePlanningState {
   projectId: string;
   nodes: readonly PlannedNode[];
   sourceMessages: ReadonlyMap<string, NodeSource>;
 }
 
-interface NodePlanOptions {
+export interface NodePlanOptions {
   allocations: ReadonlyMap<string, string>;
   // Set only after the trusted caller verifies explicit user confirmation.
   allowDecisionChange?: boolean;
